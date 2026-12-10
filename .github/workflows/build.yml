@@ -1,0 +1,28 @@
+name: Windows build
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - run: go test ./...
+      - run: go vet ./...
+      - name: Build native application
+        shell: pwsh
+        run: |
+          $env:GOARCH = "amd64"
+          $env:CGO_ENABLED = "0"
+          go build -trimpath -ldflags="-H windowsgui" -o dist/GTA-Mod-Hub-Ultimate.exe ./cmd/modhub
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GTA-Mod-Hub-Ultimate-test
+          path: dist/GTA-Mod-Hub-Ultimate.exe
+          if-no-files-found: error
