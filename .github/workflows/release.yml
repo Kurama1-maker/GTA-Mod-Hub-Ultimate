@@ -1,0 +1,41 @@
+name: Publish Windows release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (e.g. 0.0.6)"
+        required: true
+        type: string
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - name: Validate and build
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ($env:VERSION -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw "Invalid version" }
+          if (!(Test-Path cmd/modhub)) { throw "Native application source missing" }
+          go test ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go vet ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:CGO_ENABLED = "0"
+          go build -trimpath -ldflags="-H windowsgui" -o dist/GTA-Mod-Hub-Ultimate.exe ./cmd/modhub
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Create draft for review
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          gh release create "v$env:VERSION" dist/GTA-Mod-Hub-Ultimate.exe --draft --title "GTA Mod Hub $env:VERSION" --notes "Review executable, embedded version and update compatibility before publishing."
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
